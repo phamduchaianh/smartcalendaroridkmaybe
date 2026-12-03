@@ -70,12 +70,18 @@
 
 html {
   font-size: 16px;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   margin: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   font-family: var(--font-sans);
   background-color: var(--bg-page);
   color: var(--text-primary);
@@ -125,6 +131,8 @@ body {
 
 .header-inner {
   max-width: 1400px;
+  width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: var(--space-3) var(--space-6);
   display: flex;
@@ -138,6 +146,8 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .brand-mark {
@@ -155,6 +165,7 @@ body {
 .brand-text {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .brand-title {
@@ -184,6 +195,10 @@ body {
 }
 
 .nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   appearance: none;
   border: none;
   background: transparent;
@@ -195,6 +210,12 @@ body {
   border-radius: 6px;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
+}
+
+.nav-tab-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .nav-tab:hover {
@@ -465,6 +486,8 @@ body {
 
 .app-main {
   max-width: 1400px;
+  width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: var(--space-5) var(--space-6) var(--space-6);
 }
@@ -473,6 +496,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-view > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-view[hidden] {
@@ -484,10 +514,18 @@ body {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .section-card {
   padding: var(--space-5);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.section-header > div {
+  min-width: 0;
 }
 
 .section-header {
@@ -536,6 +574,15 @@ body {
   grid-template-columns: minmax(0, 64%) minmax(0, 1fr);
   gap: var(--space-5);
   align-items: start;
+}
+
+.dashboard-main-col,
+.dashboard-side-col,
+.calendar-grid-card,
+.day-detail-card,
+.log-header-card {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dashboard-side-col {
@@ -1530,8 +1577,16 @@ body {
   margin-top: var(--space-2);
 }
 
+.log-two-col > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .table-wrap {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -1981,13 +2036,13 @@ body {
     grid-column: 1 / -1;
   }
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .calendar-layout {
     grid-template-columns: minmax(0, 1fr) 320px;
   }
   .log-two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .reference-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1996,66 +2051,135 @@ body {
 
 @media (max-width: 959px) {
   .calendar-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 860px) {
   .pipeline-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pipeline-arrow {
     display: none;
   }
   .weights-bounds-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .course-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 767px) {
   .app-header {
     position: static;
+    width: 100%;
+    max-width: 100%;
   }
   .header-inner {
     padding: var(--space-3);
-    gap: var(--space-2);
+    gap: var(--space-3);
+  }
+  .brand-group {
+    gap: 10px;
   }
   .main-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 70;
     width: 100%;
+    max-width: 100vw;
+    background: #FFFFFF;
+    border: none;
+    border-top: 1px solid var(--border-default);
+    border-radius: 0;
+    box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
   }
   .nav-tab {
-    text-align: center;
-    padding: 6px 8px;
+    min-width: 0;
+    width: 100%;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 4px;
+    font-size: 0.72rem;
+    border-radius: 8px;
+  }
+  .nav-tab-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .nav-tab.is-active {
+    background: var(--primary-soft);
+    color: var(--primary);
+    box-shadow: none;
   }
   .header-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
     width: 100%;
-    gap: 6px;
-    flex-wrap: wrap;
   }
   .header-controls .btn {
-    padding: 5px 8px;
-    font-size: 12px;
+    width: 100%;
+    justify-content: center;
+    padding: 7px 8px;
+    font-size: 0.75rem;
+  }
+  .app-main {
+    width: 100%;
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .section-card,
+  .quick-add-card,
+  .ics-import-card,
+  .calendar-grid-card,
+  .day-detail-card,
+  .log-header-card {
+    padding: 14px;
+  }
+  .section-header {
+    flex-wrap: wrap;
+  }
+  .formula-banner {
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
   }
   .cal-day-cell {
     min-height: 76px;
     padding: 4px;
   }
   .breakdown-summary-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
-  .app-main {
-    padding: 12px;
+  .quick-add-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
-  .section-card {
-    padding: 14px;
+  .field-title,
+  .field-course,
+  .field-submit {
+    grid-column: 1 / -1;
+  }
+  .field-submit .btn {
+    width: 100%;
   }
   .quick-add-form .input-control,
   .quick-add-form select {
@@ -2077,10 +2201,64 @@ body {
     min-width: 0;
     flex: 1 1 180px;
   }
+  .ics-action-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .ics-action-buttons .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  #ics-event-count {
+    justify-content: center;
+    text-align: center;
+    min-height: 30px;
+  }
+  .calendar-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .calendar-nav-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .calendar-nav-group .calendar-month-title {
+    grid-column: 1 / -1;
+    margin: 4px 0 0;
+    text-align: center;
+  }
+  .calendar-legend {
+    justify-content: center;
+  }
+  .calendar-weekdays,
+  .calendar-grid {
+    width: 100%;
+    max-width: 100%;
+    gap: 2px;
+  }
+  .cal-day-cell {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+  .cal-chip {
+    max-width: 100%;
+  }
   .task-card {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
+  }
+  .task-meta-row .badge {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
   }
   .task-card-right {
     justify-content: space-between;
@@ -2097,20 +2275,52 @@ body {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
+  .task-actions .btn {
+    min-height: 32px;
+    padding: 6px 10px;
+  }
+  .modal-backdrop {
+    padding: 10px;
+  }
+  .modal-header,
+  .modal-body {
+    padding: 14px;
+  }
+  .breakdown-footer-actions {
+    flex-wrap: wrap;
+  }
+  .breakdown-footer-actions .btn {
+    flex: 1 1 auto;
+  }
 }
 
 @media (max-width: 520px) {
-  .quick-add-form {
-    grid-template-columns: 1fr;
-  }
   .reference-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .calendar-weekdays,
   .calendar-grid {
     font-size: 0.6875rem;
   }
+  .cal-day-top {
+    min-width: 0;
+    overflow: hidden;
+  }
   .cal-day-cell {
-    min-height: 62px;
+    min-height: 54px;
+    padding: 3px;
+  }
+  .cal-chip {
+    font-size: 0.625rem;
+    padding: 1px 3px;
+    border-left-width: 2px;
+  }
+  .cal-busy-flag {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.625rem;
+    padding: 0 3px;
   }
 }
