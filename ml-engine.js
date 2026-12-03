@@ -446,10 +446,35 @@
             const uniqueId = current.uid
               ? `${current.uid}_${dateStr}_${startDate.getTime()}`
               : `ics_${events.length}_${dateStr}_${startDate.getTime()}`;
+
+            const rawSummary = (current.summary || 'Scheduled Class').trim();
+            const commaIdx = rawSummary.indexOf(',');
+            let summary = rawSummary;
+            let summaryDetails = '';
+            if (commaIdx !== -1) {
+              const head = rawSummary.slice(0, commaIdx).trim();
+              const tail = rawSummary.slice(commaIdx + 1).trim();
+              if (head) {
+                summary = head;
+                summaryDetails = tail;
+              }
+            }
+
+            const location = (current.location || '').trim();
+            let details = summaryDetails;
+            if (location) {
+              if (!details) {
+                details = location;
+              } else if (!details.toLowerCase().includes(location.toLowerCase())) {
+                details = `${details} · ${location}`;
+              }
+            }
+
             events.push({
               id: uniqueId,
-              summary: current.summary || 'Scheduled Class',
-              location: current.location || '',
+              summary,
+              details,
+              location,
               start: allDay ? `${dateStr}T00:00` : `${dateStr}T${formatTimeHHMM(startDate)}`,
               end: allDay ? `${dateStr}T23:59` : `${toLocalDateStr(endDate)}T${formatTimeHHMM(endDate)}`,
               startTime: allDay ? 'All day' : formatTimeHHMM(startDate),
@@ -504,10 +529,97 @@
     return events;
   }
 
+  function parseHHMMToMinutes(timeStr) {
+    if (!timeStr || typeof timeStr !== 'string') return null;
+    const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
+    if (!match) return null;
+    const hh = Number(match[1]);
+    const mm = Number(match[2]);
+    if (hh < 0 || hh > 24 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function extractTimePartFromIso(isoLike) {
+    if (!isoLike || typeof isoLike !== 'string') return null;
+    const tIdx = isoLike.indexOf('T');
+    if (tIdx === -1) return null;
+    return {
+      date: isoLike.slice(0, tIdx),
+      time: isoLike.slice(tIdx + 1, tIdx + 6),
+    };
+  }
+
+  function getEventMinuteInterval(ev, dateStr) {
+    if (!ev || ev.allDay) return null;
+
+    let startMin = null;
+    let endMin = null;
+
+    const startParts = extractTimePartFromIso(ev.start);
+    const endParts = extractTimePartFromIso(ev.end);
+
+    if (startParts) {
+      startMin = parseHHMMToMinutes(startParts.time);
+    } else if (ev.startTime && ev.startTime !== 'All day') {
+      startMin = parseHHMMToMinutes(ev.startTime);
+    }
+
+    if (startMin === null) return null;
+
+    if (endParts && (!dateStr || endParts.date === dateStr)) {
+      endMin = parseHHMMToMinutes(endParts.time);
+    } else if (!endParts && ev.endTime) {
+      endMin = parseHHMMToMinutes(ev.endTime);
+    }
+
+    if (endMin === null || endMin <= startMin) {
+      const dur = Number(ev.durationMinutes) || 0;
+      if (dur > 0) {
+        endMin = Math.min(1440, startMin + dur);
+      }
+    }
+
+    if (endMin !== null && endMin > startMin) {
+      return [clamp(startMin, 0, 1440), clamp(endMin, 0, 1440)];
+    }
+
+    return null;
+  }
+
   function analyzeDayLoad(dateStr, tasksForDay, eventsForDay) {
     const taskCount = tasksForDay.length;
     const eventCount = eventsForDay.length;
-    const lectureMinutes = eventsForDay.reduce((sum, ev) => sum + (Number(ev.durationMinutes) || 0), 0);
+
+    const intervals = [];
+    let fallbackMinutes = 0;
+
+    for (const ev of eventsForDay) {
+      const interval = getEventMinuteInterval(ev, dateStr);
+      if (interval) {
+        intervals.push(interval);
+      } else if (!ev.allDay && ev.startTime !== 'All day') {
+        fallbackMinutes += Math.max(0, Number(ev.durationMinutes) || 0);
+      }
+    }
+
+    let mergedMinutes = 0;
+    if (intervals.length > 0) {
+      intervals.sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+      let [curStart, curEnd] = intervals[0];
+      for (let i = 1; i < intervals.length; i += 1) {
+        const [nextStart, nextEnd] = intervals[i];
+        if (nextStart <= curEnd) {
+          curEnd = Math.max(curEnd, nextEnd);
+        } else {
+          mergedMinutes += curEnd - curStart;
+          curStart = nextStart;
+          curEnd = nextEnd;
+        }
+      }
+      mergedMinutes += curEnd - curStart;
+    }
+
+    const lectureMinutes = mergedMinutes + fallbackMinutes;
     const lectureHours = round1(lectureMinutes / 60);
 
     const reasons = [];

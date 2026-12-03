@@ -24,6 +24,7 @@
     calendarYear: new Date().getFullYear(),
     calendarMonth: new Date().getMonth(),
     selectedDate: ML.toLocalDateStr(new Date()),
+    dayEventsExpanded: false,
     breakdownTaskId: null,
     lastFocusedElement: null,
     icsNotice: null, // { type: 'info' | 'warning' | 'success', message: string }
@@ -811,6 +812,7 @@
     }
 
     appState.calendar.events = parsed;
+    uiState.dayEventsExpanded = false;
     const viewedPrefix = `${uiState.calendarYear}-${String(uiState.calendarMonth + 1).padStart(2, "0")}`;
     const hasEventInViewedMonth = parsed.some((ev) =>
       ev.date.startsWith(viewedPrefix),
@@ -897,6 +899,7 @@
   function handleClearIcs() {
     appState.calendar.icsUrl = "";
     appState.calendar.events = [];
+    uiState.dayEventsExpanded = false;
     uiState.icsNotice = null;
     const urlInput = document.getElementById("ics-url-input");
     if (urlInput) urlInput.value = "";
@@ -1470,23 +1473,39 @@
             .join("")
         : '<div class="detail-row"><span class="detail-row-meta">No active task deadlines on this date.</span></div>';
 
+    const visibleEvents =
+      dayEvents.length > 3 && !uiState.dayEventsExpanded
+        ? dayEvents.slice(0, 3)
+        : dayEvents;
+
     const eventsHtml =
-      dayEvents.length > 0
-        ? dayEvents
+      visibleEvents.length > 0
+        ? visibleEvents
             .map((ev) => {
               const timeStr = ev.allDay
                 ? "All day"
                 : `${ev.startTime}–${ev.endTime}`;
-              const locStr = ev.location ? ` · ${ev.location}` : "";
+              const subInfo = ev.details || ev.location || "";
+              const subText = subInfo ? `${timeStr} · ${subInfo}` : timeStr;
               return `
                 <div class="detail-row">
-                  <div class="detail-row-title">${escapeHtml(ev.summary)}</div>
-                  <div class="detail-row-meta mono">${escapeHtml(timeStr)}${escapeHtml(locStr)}</div>
+                  <div class="detail-row-title detail-row-title-clamp" title="${escapeHtml(ev.summary)}">${escapeHtml(ev.summary)}</div>
+                  <div class="detail-row-sub mono" title="${escapeHtml(subText)}">${escapeHtml(subText)}</div>
                 </div>
               `;
             })
             .join("")
         : '<div class="detail-row"><span class="detail-row-meta">No imported .ics classes on this date.</span></div>';
+
+    const eventsToggleHtml =
+      dayEvents.length > 3
+        ? `<button
+            type="button"
+            class="btn btn-secondary btn-xs btn-block detail-toggle-btn"
+            data-action="toggle-day-events"
+            aria-expanded="${uiState.dayEventsExpanded}"
+          >${uiState.dayEventsExpanded ? "Show less ▴" : `Show all ${dayEvents.length} classes ▾`}</button>`
+        : "";
 
     panel.innerHTML = `
       <div class="day-detail-header">
@@ -1494,13 +1513,16 @@
         <p class="day-detail-sub mono">${dayTasks.length} deadline(s) · ${dayEvents.length} class(es) (${load.lectureHours}h)</p>
       </div>
       ${warningHtml}
-      <div>
-        <h4 class="detail-section-label">Task Deadlines</h4>
-        <div class="detail-list">${tasksHtml}</div>
-      </div>
-      <div>
-        <h4 class="detail-section-label">Imported Schedule (.ics)</h4>
-        <div class="detail-list">${eventsHtml}</div>
+      <div class="day-detail-scroll">
+        <div>
+          <h4 class="detail-section-label">Task Deadlines</h4>
+          <div class="detail-list">${tasksHtml}</div>
+        </div>
+        <div>
+          <h4 class="detail-section-label">Imported Schedule (.ics)</h4>
+          <div class="detail-list">${eventsHtml}</div>
+          ${eventsToggleHtml}
+        </div>
       </div>
     `;
   }
@@ -1880,13 +1902,9 @@
   function renderAll() {
     renderHeader();
     renderCourseSelect();
-    if (uiState.activePage === "dashboard") {
-      renderDashboardPage();
-    } else if (uiState.activePage === "calendar") {
-      renderCalendarPage();
-    } else if (uiState.activePage === "log") {
-      renderLogPage();
-    }
+    renderDashboardPage();
+    renderCalendarPage();
+    renderLogPage();
     renderCourseManagerModal();
   }
 
@@ -2071,15 +2089,22 @@
 
     document.getElementById("btn-cal-today").addEventListener("click", () => {
       const now = new Date();
+      const todayStr = ML.toLocalDateStr(now);
+      if (uiState.selectedDate !== todayStr) {
+        uiState.dayEventsExpanded = false;
+      }
       uiState.calendarYear = now.getFullYear();
       uiState.calendarMonth = now.getMonth();
-      uiState.selectedDate = ML.toLocalDateStr(now);
+      uiState.selectedDate = todayStr;
       renderCalendarPage();
     });
 
     document.getElementById("calendar-grid").addEventListener("click", (e) => {
       const cell = e.target.closest(".cal-day-cell");
       if (!cell || !cell.dataset.date) return;
+      if (uiState.selectedDate !== cell.dataset.date) {
+        uiState.dayEventsExpanded = false;
+      }
       uiState.selectedDate = cell.dataset.date;
       const parsed = ML.parseLocalDate(cell.dataset.date);
       if (parsed) {
@@ -2088,6 +2113,15 @@
       }
       renderCalendarPage();
     });
+
+    document
+      .getElementById("calendar-day-detail")
+      .addEventListener("click", (e) => {
+        const btn = e.target.closest('button[data-action="toggle-day-events"]');
+        if (!btn) return;
+        uiState.dayEventsExpanded = !uiState.dayEventsExpanded;
+        renderCalendarPage();
+      });
 
     // Course manager form & actions
     document
