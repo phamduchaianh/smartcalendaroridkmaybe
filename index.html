@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Study Assistant — Adaptive Academic Priority System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Top Navigation & Demo Control Bar -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z" />
+            <path d="M2 17l10 5 10-5" />
+            <path d="M2 12l10 5 10-5" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">Smart Study Assistant</h1>
+          <span class="brand-subtitle">Data → Model → Action</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary sections">
+        <button
+          type="button"
+          class="nav-tab is-active"
+          id="nav-dashboard"
+          data-page="dashboard"
+          aria-current="page"
+        >
+          Dashboard
+        </button>
+        <button
+          type="button"
+          class="nav-tab"
+          id="nav-calendar"
+          data-page="calendar"
+        >
+          Calendar
+        </button>
+        <button
+          type="button"
+          class="nav-tab"
+          id="nav-log"
+          data-page="log"
+          title="Model & Adaptive Log"
+          aria-label="Log (Model and Adaptive Log)"
+        >
+          Log
+        </button>
+      </nav>
+
+      <div class="header-controls" role="toolbar" aria-label="Demo and workspace controls">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-open-courses">
+          <span>Courses</span>
+          <span class="count-pill mono" id="header-course-count">0</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          id="btn-toggle-cycle"
+          title="Toggle adaptation batch size between Demo (3) and Production (20)"
+        >
+          <span class="dot-indicator" aria-hidden="true"></span>
+          <span id="cycle-mode-label">Cycle: Demo (3)</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-load-sample">
+          Load Sample
+        </button>
+        <button type="button" class="btn btn-ghost-danger btn-sm" id="btn-reset-ai">
+          Reset AI
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="app-main">
+    <!-- ==================== PAGE 1: DASHBOARD ==================== -->
+    <section id="page-dashboard" class="page-view is-active" aria-labelledby="nav-dashboard">
+      <!-- Quick-Add Task Bar -->
+      <section class="card quick-add-card" aria-label="Quick add study task">
+        <form id="quick-add-form" class="quick-add-form" novalidate>
+          <div class="field-group field-title">
+            <label for="task-title-input" class="field-label">Task Title</label>
+            <input
+              type="text"
+              id="task-title-input"
+              class="input-control"
+              placeholder="e.g., Prepare SQL query optimization exam"
+              maxlength="120"
+              required
+            />
+          </div>
+
+          <div class="field-group field-course">
+            <label for="task-course-select" class="field-label">Course</label>
+            <div class="input-with-addon">
+              <select id="task-course-select" class="input-control" required></select>
+              <button
+                type="button"
+                id="btn-quick-add-course"
+                class="btn btn-secondary btn-icon"
+                title="Add or edit courses"
+                aria-label="Open Course Manager"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group field-type">
+            <label for="task-type-select" class="field-label">Task Type</label>
+            <select id="task-type-select" class="input-control" required>
+              <option value="Exam">Exam</option>
+              <option value="Course Project">Course Project</option>
+              <option value="Weekly Assignment" selected>Weekly Assignment</option>
+            </select>
+          </div>
+
+          <div class="field-group field-deadline">
+            <label for="task-deadline-input" class="field-label">Deadline</label>
+            <input type="date" id="task-deadline-input" class="input-control" required />
+          </div>
+
+          <div class="field-group field-submit">
+            <button type="submit" class="btn btn-primary" id="btn-add-task">
+              Add Task
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2-Column Operate Workspace -->
+      <div class="dashboard-grid">
+        <!-- Left/Main Column (~64%): Smart Ranked Task List -->
+        <div class="dashboard-main-col">
+          <section class="card section-card" aria-labelledby="ranked-heading">
+            <div class="section-header">
+              <div>
+                <h2 id="ranked-heading" class="section-title">Smart Ranked Tasks</h2>
+                <p class="section-subtitle">
+                  Sorted by hybrid multi-criteria priority score — click any card for math breakdown
+                </p>
+              </div>
+              <span class="badge badge-neutral mono" id="active-task-count">0 active</span>
+            </div>
+
+            <div id="ranked-task-list" class="task-list" role="list"></div>
+
+            <!-- Collapsible Completed Tasks Footer -->
+            <div id="completed-section" class="completed-footer">
+              <button
+                type="button"
+                id="btn-toggle-completed"
+                class="completed-toggle"
+                aria-expanded="false"
+                aria-controls="completed-task-list"
+              >
+                <span class="chevron" aria-hidden="true">▸</span>
+                <span id="completed-count-label">Completed Tasks (0)</span>
+              </button>
+              <div id="completed-task-list" class="completed-list" hidden></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Sidebar (~36%): Urgent Tasks, Active Focus & Compact AI Status -->
+        <aside class="dashboard-side-col" aria-label="Urgent deadlines, focus timer, and model status">
+          <!-- Active Focus Card (shown when user focuses on a task) -->
+          <section
+            id="active-focus-panel"
+            class="card focus-card"
+            aria-labelledby="focus-heading"
+            hidden
+          >
+            <div class="focus-card-header">
+              <span class="focus-live-pill">Active Focus</span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs"
+                id="btn-clear-focus"
+                aria-label="Exit focus mode"
+              >
+                Exit
+              </button>
+            </div>
+            <h2 id="focus-heading" class="focus-task-title"></h2>
+            <div class="focus-task-meta" id="focus-task-meta"></div>
+
+            <div class="focus-timer-box">
+              <div class="focus-timer-display mono" id="focus-timer-display" aria-live="off">25:00</div>
+              <div class="focus-timer-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-timer-toggle">Start</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-timer-reset">Reset</button>
+                <button type="button" class="btn btn-success btn-sm" id="btn-focus-complete">Complete Task</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Urgent Tasks Panel -->
+          <section class="card section-card" aria-labelledby="urgent-heading">
+            <div class="section-header compact">
+              <div>
+                <h2 id="urgent-heading" class="section-title">Urgent Deadlines</h2>
+                <p class="section-subtitle">Deadline Score ≥ 90 (0–3 days or overdue)</p>
+              </div>
+              <span class="badge badge-danger mono" id="urgent-task-count">0</span>
+            </div>
+            <div id="urgent-task-list" class="urgent-list"></div>
+          </section>
+
+          <!-- Compact AI Status Widget -->
+          <section class="card section-card ai-status-card" aria-labelledby="ai-status-heading">
+            <div class="section-header compact">
+              <h2 id="ai-status-heading" class="section-title">Adaptive Model State</h2>
+              <span class="badge badge-primary mono" id="ai-adapted-badge">Baseline</span>
+            </div>
+
+            <div class="weight-mini-pills" id="ai-mini-pills" aria-label="Current factor weights"></div>
+
+            <div class="cycle-progress-block">
+              <div class="cycle-progress-labels">
+                <span>Adaptation Cycle Progress</span>
+                <span class="mono" id="ai-cycle-progress-text">Overrides: 0 / 3</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" id="ai-cycle-progressbar">
+                <div class="progress-fill" id="ai-cycle-progress-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-secondary btn-block" id="btn-inspect-log">
+              Inspect Model &amp; Log →
+            </button>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 2: CALENDAR ==================== -->
+    <section id="page-calendar" class="page-view" aria-labelledby="nav-calendar" hidden>
+      <!-- .ics Import Bar -->
+      <section class="card ics-import-card" aria-label="Import TimeEdit iCalendar schedule">
+        <div class="ics-import-row">
+          <div class="ics-url-group">
+            <label for="ics-url-input" class="field-label">TimeEdit .ics Feed URL</label>
+            <div class="ics-url-controls">
+              <input
+                type="url"
+                id="ics-url-input"
+                class="input-control"
+                placeholder="https://cloud.timeedit.net/.../schedule.ics"
+              />
+              <button type="button" class="btn btn-primary btn-sm" id="btn-fetch-ics">
+                Fetch URL
+              </button>
+            </div>
+          </div>
+
+          <div class="ics-action-buttons">
+            <input type="file" id="ics-file-input" accept=".ics,text/calendar" hidden />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-ics">
+              Upload .ics File
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-load-sample-ics">
+              Load Sample TimeEdit
+            </button>
+            <button type="button" class="btn btn-ghost-danger btn-sm" id="btn-clear-ics">
+              Clear Events
+            </button>
+            <span class="badge badge-neutral mono" id="ics-event-count">0 classes</span>
+          </div>
+        </div>
+
+        <div id="ics-status-banner" class="inline-notice" hidden></div>
+      </section>
+
+      <!-- Monthly Calendar Grid + Day Detail Side Panel -->
+      <div class="calendar-layout">
+        <section class="card calendar-grid-card" aria-label="Monthly academic schedule and deadlines">
+          <div class="calendar-toolbar">
+            <div class="calendar-nav-group">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-cal-prev" aria-label="Previous month">
+                ← Prev
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-cal-today">
+                Today
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-cal-next" aria-label="Next month">
+                Next →
+              </button>
+              <h2 id="calendar-month-label" class="calendar-month-title"></h2>
+            </div>
+
+            <div class="calendar-legend" aria-label="Calendar legend">
+              <span class="legend-item"><span class="legend-dot dot-urgent"></span>Urgent (S_D ≥ 90)</span>
+              <span class="legend-item"><span class="legend-dot dot-soon"></span>Soon (70)</span>
+              <span class="legend-item"><span class="legend-dot dot-planned"></span>Planned (≤ 50)</span>
+              <span class="legend-item"><span class="legend-dot dot-class"></span>.ics Class</span>
+            </div>
+          </div>
+
+          <div class="calendar-weekdays" aria-hidden="true">
+            <div>Mon</div>
+            <div>Tue</div>
+            <div>Wed</div>
+            <div>Thu</div>
+            <div>Fri</div>
+            <div>Sat</div>
+            <div>Sun</div>
+          </div>
+
+          <div id="calendar-grid" class="calendar-grid" role="grid" aria-labelledby="calendar-month-label"></div>
+        </section>
+
+        <aside id="calendar-day-detail" class="card day-detail-card" aria-label="Selected day details"></aside>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3: MODEL & LOG ==================== -->
+    <section id="page-log" class="page-view" aria-labelledby="nav-log" hidden>
+      <!-- Live Formula & Architecture Header -->
+      <section class="card log-header-card" aria-labelledby="pipeline-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="pipeline-heading" class="section-title">Hybrid Priority Pipeline &amp; Online Preference Adaptation</h2>
+            <p class="section-subtitle">
+              Real-time inspection of model weights, safety guardrails, and user override signals
+            </p>
+          </div>
+          <span class="badge badge-primary mono" id="log-cycle-mode-badge">Demo Threshold: 3</span>
+        </div>
+
+        <div class="pipeline-strip" aria-label="Smart System pipeline stages">
+          <div class="pipeline-step">
+            <span class="pipeline-num mono">01</span>
+            <div>
+              <div class="pipeline-label">Data</div>
+              <div class="pipeline-desc">Deadlines, Type, ECTS, Knowledge Gap</div>
+            </div>
+          </div>
+          <div class="pipeline-arrow" aria-hidden="true">→</div>
+          <div class="pipeline-step">
+            <span class="pipeline-num mono">02</span>
+            <div>
+              <div class="pipeline-label">Model</div>
+              <div class="pipeline-desc">Standardized 0–100 Weighted Sum</div>
+            </div>
+          </div>
+          <div class="pipeline-arrow" aria-hidden="true">→</div>
+          <div class="pipeline-step">
+            <span class="pipeline-num mono">03</span>
+            <div>
+              <div class="pipeline-label">Action</div>
+              <div class="pipeline-desc">Ranked Top-1 Focus Recommendation</div>
+            </div>
+          </div>
+          <div class="pipeline-arrow" aria-hidden="true">→</div>
+          <div class="pipeline-step">
+            <span class="pipeline-num mono">04</span>
+            <div>
+              <div class="pipeline-label">Feedback Loop</div>
+              <div class="pipeline-desc">Bounded Override Weight Shift</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="formula-banner" id="live-formula-banner" aria-label="Live scoring equation"></div>
+      </section>
+
+      <!-- Adaptive Weights & Safety Bounds Panel -->
+      <section class="card section-card" aria-labelledby="weights-bounds-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="weights-bounds-heading" class="section-title">Adaptive Weights &amp; Academic Safety Bounds</h2>
+            <p class="section-subtitle">
+              Shaded range indicates permitted guardrail bounds; dashed marker shows baseline weight
+            </p>
+          </div>
+          <div class="weights-header-badges">
+            <span class="badge badge-neutral mono" id="log-pending-badge">Pending Overrides: 0 / 3</span>
+            <span class="badge badge-success mono" id="log-weight-sum-badge">Sum = 1.000 ✓</span>
+          </div>
+        </div>
+
+        <div id="weights-bounds-panel" class="weights-bounds-grid"></div>
+      </section>
+
+      <!-- Cycle Adaptation History & Override Log -->
+      <div class="log-two-col">
+        <section class="card section-card" aria-labelledby="cycle-history-heading">
+          <div class="section-header compact">
+            <div>
+              <h2 id="cycle-history-heading" class="section-title">Weight Adaptation History</h2>
+              <p class="section-subtitle">Completed preference learning cycles</p>
+            </div>
+            <span class="badge badge-neutral mono" id="cycle-count-badge">0 cycles</span>
+          </div>
+          <div id="cycle-history-list" class="cycle-history-list"></div>
+        </section>
+
+        <section class="card section-card" aria-labelledby="override-log-heading">
+          <div class="section-header compact">
+            <div>
+              <h2 id="override-log-heading" class="section-title">User Preference Override Log</h2>
+              <p class="section-subtitle">Positive feature deltas (Selected − #1 Recommended)</p>
+            </div>
+            <span class="badge badge-neutral mono" id="override-count-badge">0 overrides</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Top-1 Recommended</th>
+                  <th>User Selected</th>
+                  <th class="num">ΔD</th>
+                  <th class="num">ΔT</th>
+                  <th class="num">ΔC</th>
+                  <th class="num">ΔK</th>
+                </tr>
+              </thead>
+              <tbody id="override-log-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Collapsible Feature Scoring Reference -->
+      <details class="card reference-details">
+        <summary class="reference-summary">
+          <span>Feature Standardization Reference (0–100 Scale)</span>
+          <span class="reference-hint">Click to expand scoring tables</span>
+        </summary>
+        <div class="reference-grid">
+          <div class="ref-card">
+            <h3>Deadline Urgency (S_D)</h3>
+            <ul class="ref-list mono">
+              <li><span>≤ 1 day / Overdue</span><strong>100</strong></li>
+              <li><span>2 – 3 days</span><strong>90</strong></li>
+              <li><span>4 – 7 days</span><strong>70</strong></li>
+              <li><span>8 – 14 days</span><strong>50</strong></li>
+              <li><span>&gt; 14 days</span><strong>20</strong></li>
+            </ul>
+          </div>
+          <div class="ref-card">
+            <h3>Task Type (S_T)</h3>
+            <ul class="ref-list mono">
+              <li><span>Exam</span><strong>100</strong></li>
+              <li><span>Course Project</span><strong>80</strong></li>
+              <li><span>Weekly Assignment</span><strong>60</strong></li>
+            </ul>
+          </div>
+          <div class="ref-card">
+            <h3>Course Credits (S_C)</h3>
+            <ul class="ref-list mono">
+              <li><span>5 ECTS</span><strong>100</strong></li>
+              <li><span>4 ECTS</span><strong>80</strong></li>
+              <li><span>3 ECTS</span><strong>60</strong></li>
+              <li><span>2 ECTS</span><strong>40</strong></li>
+              <li><span>1 ECTS</span><strong>20</strong></li>
+            </ul>
+          </div>
+          <div class="ref-card">
+            <h3>Knowledge Gap (S_K)</h3>
+            <ul class="ref-list mono">
+              <li><span>1 · Very Weak</span><strong>100</strong></li>
+              <li><span>2 · Weak</span><strong>75</strong></li>
+              <li><span>3 · Average</span><strong>50</strong></li>
+              <li><span>4 · Good</span><strong>25</strong></li>
+              <li><span>5 · Excellent</span><strong>0</strong></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: COURSE MANAGER ==================== -->
+  <div
+    id="modal-courses"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-courses-title"
+    hidden
+  >
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-courses-title" class="modal-title">Course Manager</h2>
+          <p class="modal-subtitle">
+            Manage courses, ECTS credits, and live knowledge understanding levels (1–5)
+          </p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal="modal-courses" aria-label="Close Course Manager">
+          ✕
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <form id="add-course-form" class="course-form" novalidate>
+          <div class="field-group course-name-field">
+            <label for="course-name-input" class="field-label">Course Name</label>
+            <input
+              type="text"
+              id="course-name-input"
+              class="input-control"
+              placeholder="e.g., Operating Systems"
+              maxlength="80"
+              required
+            />
+          </div>
+          <div class="field-group">
+            <label for="course-credits-select" class="field-label">Credits (ECTS)</label>
+            <select id="course-credits-select" class="input-control">
+              <option value="5" selected>5 ECTS</option>
+              <option value="4">4 ECTS</option>
+              <option value="3">3 ECTS</option>
+              <option value="2">2 ECTS</option>
+              <option value="1">1 ECTS</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="course-understanding-select" class="field-label">Understanding</label>
+            <select id="course-understanding-select" class="input-control">
+              <option value="1">1 — Very Weak</option>
+              <option value="2">2 — Weak</option>
+              <option value="3" selected>3 — Average</option>
+              <option value="4">4 — Good</option>
+              <option value="5">5 — Excellent</option>
+            </select>
+          </div>
+          <div class="field-group field-submit">
+            <button type="submit" class="btn btn-primary">Add Course</button>
+          </div>
+        </form>
+
+        <div id="course-manager-list" class="course-manager-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: TASK SCORE BREAKDOWN ==================== -->
+  <div
+    id="modal-breakdown"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-breakdown-title"
+    hidden
+  >
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-primary mono" id="breakdown-rank-badge">Rank #1</span>
+          <h2 id="modal-breakdown-title" class="modal-title">Task Score Breakdown</h2>
+          <p class="modal-subtitle" id="breakdown-meta"></p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal="modal-breakdown" aria-label="Close Task Breakdown">
+          ✕
+        </button>
+      </div>
+
+      <div class="modal-body" id="breakdown-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="ml-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
