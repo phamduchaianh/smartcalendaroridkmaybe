@@ -352,39 +352,57 @@
     showToast(`Added "${title}" to priority queue.`, "success");
   }
 
-  function evaluateCycleIfReady() {
-    if (appState.pendingOverrides.length < appState.cycleThreshold) return;
+  function getOverrideDeltaSum(record) {
+    return ML.FACTORS.reduce(
+      (sum, f) =>
+        sum + Number((record && record.deltas && record.deltas[f]) || 0),
+      0,
+    );
+  }
 
-    const cycleNumber = appState.weightHistory.length + 1;
+  function getValidOverrides() {
+    return appState.allOverrideLogs.filter(
+      (rec) => getOverrideDeltaSum(rec) > 0,
+    );
+  }
+
+  function runRollingAdaptation(validOverrides) {
+    const threshold = appState.cycleThreshold;
+    if (validOverrides.length < threshold) return;
+
+    const windowOverrides = validOverrides.slice(-threshold);
+    appState.pendingOverrides = windowOverrides;
+
+    const stepNumber = appState.weightHistory.length + 1;
     const result = ML.adaptWeightsFromOverrides(
       appState.weights,
-      appState.pendingOverrides,
-      cycleNumber,
+      windowOverrides,
+      stepNumber,
     );
 
-    appState.pendingOverrides = [];
-
     if (result.adapted) {
+      result.snapshot.windowSize = threshold;
       appState.weights = result.newWeights;
       appState.weightHistory.push(result.snapshot);
       const factorName = ML.FACTOR_META[result.winner].short;
       const pctAdded = (result.actualDelta * 100).toFixed(1);
       const pctNew = (result.newWeights[result.winner] * 100).toFixed(1);
       showToast(
-        `Model Adapted (Cycle #${cycleNumber}): ${factorName} +${pctAdded}% → ${pctNew}%`,
+        `Model Adapted (Step #${stepNumber} • Rolling last ${threshold}): ${factorName} +${pctAdded}% → ${pctNew}%`,
         "success",
       );
     } else if (result.reason === "bounded") {
+      result.snapshot.windowSize = threshold;
       appState.weightHistory.push(result.snapshot);
       const factorName = ML.FACTOR_META[result.winner].short;
       const ceilingPct = (ML.WEIGHT_BOUNDS[result.winner].max * 100).toFixed(0);
       showToast(
-        `Cycle #${cycleNumber}: ${factorName} is at its ${ceilingPct}% safety ceiling — weights unchanged.`,
+        `Step #${stepNumber} (Rolling last ${threshold}): ${factorName} is at its ${ceilingPct}% safety ceiling — weights unchanged.`,
         "warning",
       );
     } else {
       showToast(
-        `Cycle #${cycleNumber} complete: No positive feature deltas detected — weights unchanged.`,
+        `Step #${stepNumber}: No positive feature deltas detected — weights unchanged.`,
         "info",
       );
     }
@@ -394,10 +412,7 @@
     const record = ML.createOverrideRecord(topRecommended, selected);
     appState.allOverrideLogs.push(record);
 
-    const deltaSum = ML.FACTORS.reduce(
-      (sum, f) => sum + Number((record.deltas && record.deltas[f]) || 0),
-      0,
-    );
+    const deltaSum = getOverrideDeltaSum(record);
 
     if (deltaSum === 0) {
       showToast(
@@ -407,14 +422,13 @@
       return;
     }
 
-    appState.pendingOverrides.push(record);
-
-    const batchLen = appState.pendingOverrides.length;
+    const validOverrides = getValidOverrides();
     const threshold = appState.cycleThreshold;
 
-    if (batchLen >= threshold) {
-      evaluateCycleIfReady();
+    if (validOverrides.length >= threshold) {
+      runRollingAdaptation(validOverrides);
     } else {
+      appState.pendingOverrides = validOverrides.slice();
       let bestFactor = null;
       let bestDelta = 0;
       for (const f of ML.FACTORS) {
@@ -425,7 +439,7 @@
       }
       const factorLabel = ML.FACTOR_META[bestFactor].short;
       showToast(
-        `Preference logged (${batchLen}/${threshold}): Higher ${factorLabel} (+${bestDelta} vs #1)`,
+        `Preference logged (Warm-up ${validOverrides.length}/${threshold}): Higher ${factorLabel} (+${bestDelta} vs #1)`,
         "info",
       );
     }
@@ -440,7 +454,8 @@
     if (!selected) return;
 
     if (uiState.focusedTaskId === taskId) {
-      showToast(`Already focusing on "${selected.task.title}".`, "info");
+      clearFocusMode(true);
+      showToast(`Stopped focusing on "${selected.task.title}".`, "info");
       return;
     }
 
@@ -577,14 +592,25 @@
   }
 
   function toggleCycleThreshold() {
-    appState.cycleThreshold = appState.cycleThreshold === 3 ? 20 : 3;
-    if (appState.pendingOverrides.length >= appState.cycleThreshold) {
-      evaluateCycleIfReady();
+    const wasProd = appState.cycleThreshold === 20;
+    appState.cycleThreshold = wasProd ? 3 : 20;
+    const validOverrides = getValidOverrides();
+
+    if (
+      wasProd &&
+      validOverrides.length >= 3 &&
+      appState.weightHistory.length === 0
+    ) {
+      runRollingAdaptation(validOverrides);
     } else {
+      appState.pendingOverrides =
+        validOverrides.length >= appState.cycleThreshold
+          ? validOverrides.slice(-appState.cycleThreshold)
+          : validOverrides.slice();
       showToast(
         appState.cycleThreshold === 3
-          ? "Switched to Demo Mode: model adapts every 3 overrides."
-          : "Switched to Production Mode: model adapts every 20 overrides.",
+          ? "Switched to Demo Mode: warm-up 3, then rolling 3-override adaptation."
+          : "Switched to Production Mode: warm-up 20, then rolling 20-override adaptation.",
         "info",
       );
     }
@@ -1295,15 +1321,19 @@
         `;
     }).join("");
 
-    const pending = appState.pendingOverrides.length;
+    const validCount = getValidOverrides().length;
     const threshold = appState.cycleThreshold;
-    const pct = Math.min(100, Math.round((pending / threshold) * 100));
+    const isWarmedUp = validCount >= threshold;
+    const pct = isWarmedUp
+      ? 100
+      : Math.min(100, Math.round((validCount / threshold) * 100));
 
-    document.getElementById("ai-cycle-progress-text").textContent =
-      `Overrides: ${pending} / ${threshold}`;
+    document.getElementById("ai-cycle-progress-text").textContent = isWarmedUp
+      ? `Active (Rolling window: ${threshold})`
+      : `Warm-up: ${validCount} / ${threshold}`;
     const bar = document.getElementById("ai-cycle-progressbar");
     bar.setAttribute("aria-valuemax", String(threshold));
-    bar.setAttribute("aria-valuenow", String(pending));
+    bar.setAttribute("aria-valuenow", String(Math.min(validCount, threshold)));
     document.getElementById("ai-cycle-progress-fill").style.width = `${pct}%`;
   }
 
@@ -1534,13 +1564,17 @@
 
   function renderLogPage() {
     const w = appState.weights;
-    const pending = appState.pendingOverrides.length;
+    const validCount = getValidOverrides().length;
     const threshold = appState.cycleThreshold;
+    const isWarmedUp = validCount >= threshold;
 
     document.getElementById("log-cycle-mode-badge").textContent =
       threshold === 3 ? "Demo Threshold: 3" : "Prod Threshold: 20";
-    document.getElementById("log-pending-badge").textContent =
-      `Pending Overrides: ${pending} / ${threshold}`;
+    const logPendingBadge = document.getElementById("log-pending-badge");
+    logPendingBadge.textContent = isWarmedUp
+      ? `Active (Rolling window: ${threshold})`
+      : `Warm-up: ${validCount} / ${threshold}`;
+    logPendingBadge.className = `badge mono ${isWarmedUp ? "badge-primary" : "badge-neutral"}`;
 
     const weightSum = ML.FACTORS.reduce((acc, f) => acc + w[f], 0);
     document.getElementById("log-weight-sum-badge").textContent =
@@ -1602,11 +1636,11 @@
     const historyEl = document.getElementById("cycle-history-list");
 
     if (history.length === 0) {
-      const remaining = Math.max(0, threshold - pending);
+      const remaining = Math.max(0, threshold - validCount);
       historyEl.innerHTML = `
         <div class="empty-state">
-          <strong>No adaptation cycles completed yet</strong>
-          Override the #1 top-ranked task ${remaining} more time${remaining === 1 ? "" : "s"} by clicking <strong>Focus</strong> or <strong>Done</strong> on a lower-ranked task to trigger Cycle #1.
+          <strong>No adaptation steps completed yet</strong>
+          Override the #1 top-ranked task ${remaining} more valid time${remaining === 1 ? "" : "s"} by clicking <strong>Focus</strong> or <strong>Done</strong> on a lower-ranked task to start rolling adaptation.
         </div>
       `;
     } else {
@@ -1620,6 +1654,9 @@
           const oldW = snap.oldWeights[snap.adaptedFactor];
           const newW = snap.newWeights[snap.adaptedFactor];
           const gains = snap.cumulativeGains || {};
+          const winLabel = snap.windowSize
+            ? `Rolling ${snap.windowSize}`
+            : `Window`;
 
           const diffChips = ML.FACTORS.map((f) => {
             const m = ML.FACTOR_META[f];
@@ -1635,7 +1672,7 @@
           return `
             <div class="cycle-card">
               <div class="cycle-card-top">
-                <span class="badge badge-primary mono">Cycle #${snap.cycleNumber}</span>
+                <span class="badge badge-primary mono">Step #${snap.cycleNumber} · ${winLabel}</span>
                 ${snap.bounded ? '<span class="badge badge-warning">Ceiling Bounded</span>' : '<span class="badge badge-success">Adapted</span>'}
                 <span class="completed-item-meta mono">${escapeHtml(formatTimestampShort(snap.timestamp))}</span>
               </div>
@@ -1643,7 +1680,7 @@
                 Dominant Signal: ${escapeHtml(factorMeta.label)} (${oldW.toFixed(3)} → ${newW.toFixed(3)})
               </div>
               <div class="cycle-gains mono">
-                Cumulative Batch Gains: G_D=${gains.deadline || 0}, G_T=${gains.type || 0}, G_C=${gains.credit || 0}, G_K=${gains.gap || 0}
+                Window Gains: G_D=${gains.deadline || 0}, G_T=${gains.type || 0}, G_C=${gains.credit || 0}, G_K=${gains.gap || 0}
               </div>
               <div class="cycle-weights-diff">${diffChips}</div>
             </div>
